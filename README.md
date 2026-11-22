@@ -1,4 +1,4 @@
-# DualSense Couch Control for Windows
+# CouchSense
 
 Use a PS5 DualSense as a desktop mouse, dictate with Whisper, or type with the controller's on-screen keyboard.
 

@@ -14,6 +14,6 @@ start "" ".venv\Scripts\pythonw.exe" main.py
 exit /b
 
 :failed
-echo Could not set up DualSense Couch Control. Check the error above.
+echo Could not set up CouchSense. Check the error above.
 pause
 exit /b 1

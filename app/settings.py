@@ -22,14 +22,14 @@ class SettingsWindow:
         self.capture = tk.StringVar(value="Select an action to change its controller button.")
         self.trees: list[ttk.Treeview] = []
 
-        root.title("DualSense Couch Control")
+        root.title("CouchSense")
         root.minsize(550, 565)
         style = ttk.Style(root)
         style.configure("Treeview", rowheight=25)
         body = ttk.Frame(root, padding=20)
         body.pack(expand=True, fill="both")
 
-        ttk.Label(body, text="DualSense Couch Control", font=("Segoe UI", 19, "bold")).pack(anchor="w")
+        ttk.Label(body, text="CouchSense", font=("Segoe UI", 19, "bold")).pack(anchor="w")
         ttk.Label(body, textvariable=self.device).pack(anchor="w", pady=(2, 0))
         ttk.Label(body, textvariable=self.mode).pack(anchor="w", pady=(2, 10))
         self.tabs = ttk.Notebook(body)

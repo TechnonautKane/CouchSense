@@ -7,7 +7,7 @@ from app.app import DesktopControllerApp
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="DualSense couch controller for Windows")
+    parser = argparse.ArgumentParser(description="CouchSense controller for Windows")
     parser.add_argument(
         "--config",
         type=Path,
