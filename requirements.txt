@@ -1,0 +1,8 @@
+pygame-ce>=2.5.2
+pynput==1.7.7
+faster-whisper>=1.2,<2
+# faster-whisper 1.2.1 still uses av.open(metadata_errors=...).
+av<19
+sounddevice>=0.5,<1
+wordfreq>=3.1,<4
+hidapi>=0.15,<1
