@@ -155,3 +155,8 @@ class InputManager:
     def close(self) -> None:
         self._disconnect()
         pygame.quit()
+
+    def suspend(self) -> None:
+        """Release controller handles while microphone-only mode is active."""
+        self._disconnect()
+        self._last_connect_try = float("-inf")

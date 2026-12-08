@@ -6,3 +6,6 @@ av<19
 sounddevice>=0.5,<1
 wordfreq>=3.1,<4
 hidapi>=0.15,<1
+sentencepiece>=0.2,<1
+Pillow>=10,<13
+websocket-client>=1.8,<2

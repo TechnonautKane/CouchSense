@@ -4,13 +4,16 @@ import tkinter as tk
 from importlib.metadata import PackageNotFoundError, version
 from tkinter import ttk
 
-from .bindings import DESKTOP_ACTIONS, FULL_ACTIONS, KEYBOARD_SHARED, PHONE_ACTIONS, binding_label
-from .dictation import Dictation, MICROPHONE_CHOICES
+from .bindings import DESKTOP_ACTIONS, FULL_ACTIONS, GAME_VOICE_ACTIONS, KEYBOARD_SHARED, PHONE_ACTIONS, binding_label
+from .dictation import Dictation, microphone_choices, microphone_label
 
 
 class SettingsWindow:
     def __init__(self, root: tk.Tk, mouse_config: dict, begin_capture, save_binding, cancel_capture,
-                 save_pointer, dictation_config: dict, save_hotwords, save_microphone, show_preview):
+                 save_pointer, dictation_config: dict, save_hotwords, save_microphone, show_preview, save_models,
+                 show_voice_widget, controller_enabled, set_controller_enabled, bridge_start, bridge_stop, bridge_install,
+                 game_voice_enabled, set_game_voice_enabled, game_metrics, save_game_metrics, preview_game_overlay,
+                 ts_enabled, set_ts_enabled, ts_connect, ts_bind):
         self.root = root
         self.begin_capture = begin_capture
         self.save_binding = save_binding
@@ -32,12 +35,17 @@ class SettingsWindow:
         ttk.Label(body, text="CouchSense", font=("Segoe UI", 19, "bold")).pack(anchor="w")
         ttk.Label(body, textvariable=self.device).pack(anchor="w", pady=(2, 0))
         ttk.Label(body, textvariable=self.mode).pack(anchor="w", pady=(2, 10))
+        ttk.Checkbutton(body, text="Enable CouchSense controller controls", variable=controller_enabled,
+                        command=set_controller_enabled).pack(anchor="w", pady=(0, 6))
+        ttk.Checkbutton(body, text="Enable Create voice overlay in World of Warcraft", variable=game_voice_enabled,
+                        command=set_game_voice_enabled).pack(anchor="w", pady=(0, 6))
+        ttk.Button(body, text="Open desktop microphone widget", command=show_voice_widget).pack(anchor="w", pady=(0, 8))
         self.tabs = ttk.Notebook(body)
         self.tabs.pack(expand=True, fill="both")
         desktop = {"pointer": "Move pointer", **DESKTOP_ACTIONS, "toggle": KEYBOARD_SHARED["toggle"]}
         for name, actions in (
             ("Desktop", desktop), ("Phone keypad", PHONE_ACTIONS | KEYBOARD_SHARED),
-            ("Full keyboard", FULL_ACTIONS | KEYBOARD_SHARED),
+            ("Full keyboard", FULL_ACTIONS | KEYBOARD_SHARED), ("Game voice", GAME_VOICE_ACTIONS),
         ):
             panel = ttk.Frame(self.tabs, padding=8)
             self.tabs.add(panel, text=name)
@@ -58,6 +66,10 @@ class SettingsWindow:
         self.show_pointer_binding(mouse_config)
         self._add_pointer_tab(mouse_config, save_pointer)
         self._add_voice_tab(dictation_config, save_hotwords, save_microphone, show_preview)
+        self._add_models_tab(dictation_config, save_models)
+        self._add_bridge_tab(bridge_start, bridge_stop, bridge_install)
+        self._add_game_overlay_tab(game_metrics, save_game_metrics, preview_game_overlay)
+        self._add_teamspeak_tab(ts_enabled, set_ts_enabled, ts_connect, ts_bind)
 
         toolbar = ttk.Frame(body)
         toolbar.pack(fill="x", pady=(10, 4))
@@ -86,6 +98,84 @@ class SettingsWindow:
         )
         root.bind("<Escape>", lambda _: cancel_capture())
 
+    def _add_teamspeak_tab(self, enabled, set_enabled, connect, bind) -> None:
+        panel = ttk.Frame(self.tabs, padding=12)
+        self.tabs.add(panel, text="TeamSpeak mute")
+        ttk.Label(panel, text="Mute TeamSpeak while recording", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Label(panel, text="1. Connect, then approve CouchSense under TeamSpeak → Settings → Remote Apps.\n"
+                  "2. Open TeamSpeak Settings → Key Bindings.\n"
+                  "3. In CouchSense click Send binding, then return to TeamSpeak within 15 seconds; "
+                  "choose Push to Mute and start assigning a key. Keep TeamSpeak focused.\n"
+                  "4. Test that Push to Mute works, then enable automatic muting below.",
+                  justify="left", wraplength=520).pack(anchor="w", pady=6)
+        row = ttk.Frame(panel)
+        row.pack(anchor="w", pady=4)
+        ttk.Button(row, text="Connect to TeamSpeak", command=connect).pack(side="left")
+        ttk.Button(row, text="Send binding in 15 seconds", command=bind).pack(side="left", padx=8)
+        ttk.Checkbutton(panel, text="Mute TeamSpeak while CouchSense records", variable=enabled,
+                        command=set_enabled).pack(anchor="w", pady=5)
+        self.ts_status = tk.StringVar(value="Not connected")
+        ttk.Label(panel, textvariable=self.ts_status, wraplength=520).pack(anchor="w", pady=3)
+        ttk.Label(panel, text="Verify the TeamSpeak mute indicator before relying on this. TeamSpeak permission and the Push to Mute binding are required.",
+                  wraplength=520).pack(anchor="w", pady=3)
+
+    def _add_game_overlay_tab(self, metrics, save, preview) -> None:
+        panel = ttk.Frame(self.tabs, padding=16)
+        self.tabs.add(panel, text="WoW overlay")
+        ttk.Label(panel, text="Two-line WoW voice overlay", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Label(panel, text="Line 1 shows recording status and the selected system readings. Line 2 shows the transcript.",
+                  wraplength=480).pack(anchor="w", pady=8)
+        self.metrics_vars = {}
+        for key, label in (("cpu", "CPU usage"), ("gpu", "GPU usage"), ("ram", "RAM used"), ("vram", "VRAM used / total")):
+            value = tk.BooleanVar(value=metrics[key])
+            self.metrics_vars[key] = value
+            ttk.Checkbutton(panel, text=label, variable=value,
+                            command=lambda: save({k: v.get() for k, v in self.metrics_vars.items()})).pack(anchor="w")
+        ttk.Button(panel, text="Preview WoW overlay", command=preview).pack(anchor="w", pady=8)
+        self.metrics_status = tk.StringVar()
+        ttk.Label(panel, textvariable=self.metrics_status, wraplength=480).pack(anchor="w")
+
+    def _add_bridge_tab(self, start, stop, install) -> None:
+        panel = ttk.Frame(self.tabs, padding=16)
+        self.tabs.add(panel, text="TeamSpeak mic")
+        self.bridge_status = tk.StringVar(value="Bluetooth microphone bridge is off.")
+        ttk.Label(panel, text="DualSense Bluetooth microphone", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Label(panel, text="Expose the controller microphone as a Windows recording device for TeamSpeak. "
+                  "Requires the USBip driver and the local DualSense Zen helper.", wraplength=490).pack(anchor="w", pady=8)
+        row = ttk.Frame(panel)
+        row.pack(anchor="w", pady=5)
+        ttk.Button(row, text="Start microphone bridge", command=start).pack(side="left")
+        ttk.Button(row, text="Stop bridge", command=stop).pack(side="left", padx=8)
+        ttk.Button(panel, text="Install USBip driver", command=install).pack(anchor="w", pady=5)
+        ttk.Label(panel, textvariable=self.bridge_status, wraplength=490).pack(anchor="w", pady=8)
+        ttk.Label(panel, text="In TeamSpeak, select the Wireless Controller microphone. "
+                  "The bridge also creates a virtual controller; games may see both controllers. "
+                  "Close the bridge if the game controls behave unexpectedly.", wraplength=490).pack(anchor="w", pady=5)
+
+    def _add_models_tab(self, config: dict, save_models) -> None:
+        panel = ttk.Frame(self.tabs, padding=16)
+        self.tabs.add(panel, text="Voice models")
+        self.model_status = tk.StringVar()
+        self.model_values = {}
+        for key, label, choices in (
+            ("whisper_device", "Whisper processor", ("auto", "cpu", "gpu")),
+            ("qwen_device", "Qwen processor", ("auto", "cpu", "gpu")),
+            ("qwen_model", "Qwen model", ("qwen3:4b-instruct", "qwen3:1.7b")),
+            ("translation_model", "German translation", ("qwen", "opus")),
+            ("output", "Controller transcript", ("original", "proofread", "german")),
+        ):
+            row = ttk.Frame(panel)
+            row.pack(fill="x", pady=5)
+            ttk.Label(row, text=label, width=24).pack(side="left")
+            value = tk.StringVar(value=config[key])
+            self.model_values[key] = value
+            ttk.Combobox(row, textvariable=value, values=choices, state="readonly", width=24).pack(side="left")
+        ttk.Button(panel, text="Save voice models", command=lambda: save_models(
+            {key: value.get() for key, value in self.model_values.items()}
+        )).pack(anchor="w", pady=10)
+        ttk.Label(panel, textvariable=self.model_status, wraplength=500).pack(anchor="w")
+        ttk.Label(panel, text="OPUS runs on CPU. GPU Qwen requests GPU offload; check Ollama for placement. Voice settings apply to the next recording or text action.", wraplength=490).pack(anchor="w", pady=10)
+
     def _add_voice_tab(self, config: dict, save_hotwords, save_microphone, show_preview) -> None:
         panel = ttk.Frame(self.tabs, padding=16)
         self.tabs.add(panel, text="Dictation")
@@ -95,16 +185,16 @@ class SettingsWindow:
         ttk.Label(panel, textvariable=self.voice_hardware, wraplength=520).pack(anchor="w", pady=(0, 14))
         microphones = ttk.Frame(panel)
         microphones.pack(fill="x", pady=(0, 5))
-        self.microphone = tk.StringVar(value=MICROPHONE_CHOICES[config["microphone"]])
-        ttk.Combobox(
-            microphones, state="readonly", values=tuple(MICROPHONE_CHOICES.values()),
-            textvariable=self.microphone, width=23,
-        ).pack(side="left")
+        self.microphone = tk.StringVar(value=microphone_label(config["microphone"]))
+        self.microphone_saved = config["microphone"]
+        self.microphone_options = {}
+        self.microphone_combo = ttk.Combobox(microphones, state="readonly", textvariable=self.microphone,
+                                             width=32, postcommand=self._refresh_microphones)
+        self.microphone_combo.pack(side="left")
+        self._refresh_microphones()
         ttk.Button(
             microphones, text="Save microphone",
-            command=lambda: save_microphone(next(
-                value for value, label in MICROPHONE_CHOICES.items() if label == self.microphone.get()
-            )),
+            command=lambda: save_microphone(self.microphone_options[self.microphone.get()]),
         ).pack(side="left", padx=8)
         ttk.Button(microphones, text="Preview transcript", command=show_preview).pack(side="right")
         ttk.Label(panel, textvariable=self.microphone_status, wraplength=520).pack(anchor="w", pady=(0, 14))
@@ -117,6 +207,11 @@ class SettingsWindow:
             anchor="w", pady=(10, 4),
         )
         ttk.Label(panel, textvariable=self.hotwords_status, wraplength=500).pack(anchor="w")
+
+    def _refresh_microphones(self) -> None:
+        self.microphone_options = {microphone_label(value): value for value in microphone_choices()}
+        self.microphone_options.setdefault(microphone_label(self.microphone_saved), self.microphone_saved)
+        self.microphone_combo.configure(values=tuple(self.microphone_options))
 
     def _add_pointer_tab(self, config: dict, save_pointer) -> None:
         panel = ttk.Frame(self.tabs, padding=16)

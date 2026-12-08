@@ -14,6 +14,7 @@ def parse_args() -> argparse.Namespace:
         default=Path(__file__).resolve().with_name("config.json"),
         help="Path to JSON config file",
     )
+    parser.add_argument("--voice", action="store_true", help="Start with the microphone overlay open")
     return parser.parse_args()
 
 
@@ -21,6 +22,8 @@ def main() -> None:
     args = parse_args()
     app = DesktopControllerApp(args.config)
     try:
+        if args.voice:
+            app.show_voice_widget()
         app.run()
     finally:
         app.shutdown()

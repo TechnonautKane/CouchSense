@@ -9,7 +9,13 @@ from .dictation import MICROPHONE_CHOICES
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "bindings": {},
-    "dictation": {"hotwords": "", "microphone": "windows"},
+    "controller_enabled": True,
+    "teamspeak_mute": False,
+    "game_voice_overlay": True,
+    "game_voice_metrics": {"cpu": True, "gpu": True, "ram": True, "vram": True},
+    "dictation": {"hotwords": "", "microphone": "windows", "whisper_device": "auto",
+                  "qwen_device": "auto", "qwen_model": "qwen3:4b-instruct",
+                  "translation_model": "qwen", "output": "original"},
     "input": {
         "poll_hz": 120,
         "reconnect_seconds": 2.0,
@@ -184,11 +190,26 @@ class ConfigLoader:
                 base[key] = value
 
     def _validate(self, config: Dict[str, Any]) -> None:
+        if not isinstance(config["controller_enabled"], bool):
+            raise ValueError("controller_enabled must be true or false")
+        if not isinstance(config["teamspeak_mute"], bool):
+            raise ValueError("teamspeak_mute must be true or false")
+        if not isinstance(config["game_voice_overlay"], bool):
+            raise ValueError("game_voice_overlay must be true or false")
+        metrics = config["game_voice_metrics"]
+        if not isinstance(metrics, dict) or any(not isinstance(metrics.get(k), bool) for k in ("cpu", "gpu", "ram", "vram")):
+            raise ValueError("Invalid game overlay metrics")
         hotwords = config["dictation"]["hotwords"]
         if not isinstance(hotwords, str) or len(hotwords) > 400:
             raise ValueError("dictation.hotwords must be text with up to 400 characters")
-        if config["dictation"]["microphone"] not in MICROPHONE_CHOICES:
-            raise ValueError("dictation.microphone must be 'windows' or 'dualsense'")
+        mic = config["dictation"]["microphone"]
+        if not isinstance(mic, str) or (mic not in MICROPHONE_CHOICES and not (mic.startswith("device:") and len(mic) > 7)):
+            raise ValueError("Invalid microphone selection")
+        voice = config["dictation"]
+        if voice["whisper_device"] not in ("auto", "cpu", "gpu") or voice["qwen_device"] not in ("auto", "cpu", "gpu"):
+            raise ValueError("Invalid processor selection")
+        if voice["qwen_model"] not in ("qwen3:4b-instruct", "qwen3:1.7b") or voice["translation_model"] not in ("qwen", "opus") or voice["output"] not in ("original", "proofread", "german"):
+            raise ValueError("Invalid language model selection")
 
         bindings = config["bindings"]
         if not isinstance(bindings, dict) or any(

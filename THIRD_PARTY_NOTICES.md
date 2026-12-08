@@ -3,6 +3,9 @@
 Bluetooth microphone report framing and capture behavior in
 `app/dualsense_mic.py` are adapted from
 [DualSense Zen](https://github.com/MaximumFreak/dsz) (DSZ), commit `147ce92`.
+The optional TeamSpeak microphone bridge runs the separate DualSense Zen
+v0.4.28 executable under the same MIT license. USBip-win2 is a separate
+driver installed by the user; see its own distribution for its license.
 
 MIT License
 

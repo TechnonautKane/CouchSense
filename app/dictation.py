@@ -15,17 +15,44 @@ from .dualsense_mic import BluetoothMicrophone, SAMPLE_RATE, bluetooth_path
 MICROPHONE_CHOICES = {"windows": "Windows default", "dualsense": "DualSense controller"}
 
 
+def microphone_choices() -> dict[str, str]:
+    """Use stable WASAPI names rather than device indices, which can change on reconnect."""
+    choices = MICROPHONE_CHOICES.copy()
+    try:
+        import sounddevice as sd
+        apis = sd.query_hostapis()
+        for info in sd.query_devices():
+            if info["max_input_channels"] and apis[info["hostapi"]]["name"] == "Windows WASAPI":
+                choices["device:" + info["name"]] = info["name"]
+    except Exception:
+        pass
+    return choices
+
+
+def microphone_label(value: str) -> str:
+    if value == "windows":
+        try:
+            import sounddevice as sd
+            return "Windows default: " + sd.query_devices(sd.default.device[0], "input")["name"]
+        except Exception:
+            return "Windows default (unavailable)"
+    return MICROPHONE_CHOICES.get(value, value.removeprefix("device:"))
+
+
 class Dictation:
     MODEL_NAME = "distil-large-v3.5"
     MAX_SECONDS = 90
 
-    def __init__(self, hotwords: str = "", microphone: str = "windows") -> None:
+    def __init__(self, hotwords: str = "", microphone: str = "windows", device: str = "auto") -> None:
         self.stream = None
         self.model = None
         self.backend: str | None = None
         self.model_path: Path | None = None
         self.hotwords = hotwords
         self.microphone = microphone
+        self.teamspeak_mute = None
+        self.dualsense_external = False
+        self.device = device
         self.microphone_name = ""
         self.working = False
         self.started_at = 0.0
@@ -44,12 +71,24 @@ class Dictation:
         return self.stream if isinstance(self.stream, BluetoothMicrophone) else None
 
     def start(self) -> None:
+        if self.teamspeak_mute:
+            self.teamspeak_mute.begin()
+        try:
+            self._start_capture()
+        except Exception:
+            if self.teamspeak_mute:
+                self.teamspeak_mute.end()
+            raise
+
+    def _start_capture(self) -> None:
         import sounddevice as sd
 
         self.chunks.clear()
         self.channels = 1
         device = self._windows_input(sd)
         if device is None:
+            if self.dualsense_external:
+                raise OSError("The Bluetooth microphone bridge has not appeared in Windows yet. Check bridge status.")
             path = bluetooth_path()
             if path is None:
                 raise OSError("Connect the DualSense by Bluetooth or USB, or choose the Windows default microphone.")
@@ -65,11 +104,10 @@ class Dictation:
         info = sd.query_devices(device, "input")
         self.sample_rate = int(info["default_samplerate"])
         self.microphone_name = info["name"]
-        if self.microphone == "dualsense":
-            try:
-                sd.check_input_settings(device=device, samplerate=self.sample_rate, channels=1, dtype="int16")
-            except sd.PortAudioError:
-                self.channels = min(2, info["max_input_channels"])
+        try:
+            sd.check_input_settings(device=device, samplerate=self.sample_rate, channels=1, dtype="int16")
+        except sd.PortAudioError:
+            self.channels = min(2, info["max_input_channels"])
         self.bytes_remaining = self.sample_rate * self.channels * 2 * self.MAX_SECONDS
         stream = sd.RawInputStream(
             device=device, samplerate=self.sample_rate, channels=self.channels,
@@ -87,6 +125,13 @@ class Dictation:
         if self.microphone == "windows":
             return int(sd.default.device[0])
         apis = sd.query_hostapis()
+        if self.microphone.startswith("device:"):
+            name = self.microphone.removeprefix("device:")
+            for index, info in enumerate(sd.query_devices()):
+                if (info["max_input_channels"] and info["name"] == name
+                        and apis[info["hostapi"]]["name"] == "Windows WASAPI"):
+                    return index
+            raise OSError(f"Selected microphone is unavailable: {name}. Choose another microphone.")
         devices = [
             (index, apis[info["hostapi"]]["name"])
             for index, info in enumerate(sd.query_devices())
@@ -115,6 +160,8 @@ class Dictation:
             audio = b"" if discard else b"".join(self.chunks)
         finally:
             self.chunks.clear()
+            if self.teamspeak_mute:
+                self.teamspeak_mute.end()
         if (
             isinstance(stream, BluetoothMicrophone) and not discard and not stream.frames
             and time.monotonic() - self.started_at > 0.6
@@ -144,7 +191,7 @@ class Dictation:
                 cached = Path(download_model(self.MODEL_NAME))
             self.model_path = cached
 
-        if try_gpu:
+        if try_gpu and self.device != "cpu":
             from ctranslate2 import get_cuda_device_count
 
             if os.name == "nt":
@@ -159,7 +206,10 @@ class Dictation:
                     self.backend = "NVIDIA GPU"
                     return
             except RuntimeError:
-                pass
+                if self.device == "gpu":
+                    raise
+            if self.device == "gpu":
+                raise RuntimeError("NVIDIA GPU unavailable for Whisper. Choose CPU or Auto.")
         self.model = WhisperModel(str(self.model_path), device="cpu", compute_type="int8", cpu_threads=6)
         self.backend = "CPU"
 
@@ -179,7 +229,7 @@ class Dictation:
             try:
                 text = self._decode(samples, hotwords)
             except RuntimeError:
-                if self.backend != "NVIDIA GPU":
+                if self.backend != "NVIDIA GPU" or self.device == "gpu":
                     raise
                 retry_on_cpu = True
             if retry_on_cpu:

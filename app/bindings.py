@@ -11,12 +11,19 @@ DESKTOP_ACTIONS = {
     "dictate": "Dictate (hold)",
     "paste": "Paste transcript / clipboard",
     "voice_preview": "Preview dictation",
+    "voice_output": "Cycle voice output (original / proofread / German)",
     "left_click": "Left click",
     "right_click": "Right click",
     "middle_click": "Middle click",
     **BACKSPACE_ACTION,
     "drag_hold": "Drag (hold)",
     "scroll_mode": "Scroll with stick (hold)",
+}
+GAME_VOICE_ACTIONS = {
+    "game_record": "Tap to record / hold to paste",
+    "game_language": "Switch English / German",
+    "game_channel": "Switch Party / Say",
+    "game_paste": "Paste (optional separate button)",
 }
 KEYBOARD_SHARED = {
     "toggle": "Open / close keyboard",
@@ -38,11 +45,12 @@ PHONE_ACTIONS = {
     **BACKSPACE_ACTION,
     "commit_button": "Next suggestion / Finish letter",
 }
-ACTION_NAMES = DESKTOP_ACTIONS | KEYBOARD_SHARED | FULL_ACTIONS | PHONE_ACTIONS
+ACTION_NAMES = DESKTOP_ACTIONS | GAME_VOICE_ACTIONS | KEYBOARD_SHARED | FULL_ACTIONS | PHONE_ACTIONS
 CONTEXTS = (
     set(DESKTOP_ACTIONS) | {"toggle"},
     set(KEYBOARD_SHARED) | set(FULL_ACTIONS),
     set(KEYBOARD_SHARED) | set(PHONE_ACTIONS),
+    set(GAME_VOICE_ACTIONS),
 )
 
 
@@ -99,6 +107,11 @@ def default_bindings(config: dict, mapped: bool, hat: bool) -> dict[str, str | N
         "dictate": direction("up"),
         "paste": direction("down"),
         "voice_preview": direction("right"),
+        "voice_output": direction("left"),
+        "game_record": button("create"),
+        "game_language": direction("left"),
+        "game_channel": direction("right"),
+        "game_paste": None,
         "toggle": button(overlay["toggle_button"]),
         "close": button(overlay["close_button"]) if overlay["close_button"] != overlay["toggle_button"] else None,
         "mode": button(overlay["mode_switch_button"]),
